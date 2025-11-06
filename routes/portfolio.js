@@ -105,19 +105,34 @@ router.post('/retire', async (req, res) => {
     try {
         const { userId, projectId, amount, reason } = req.body;
         
+        console.log('Retire request:', { userId, projectId, amount, reason });
+        
+        // Validate input
+        if (!userId || !projectId || !amount || !reason) {
+            return res.status(400).json({ error: 'Missing required fields' });
+        }
+        
         // Check user has enough credits
         const portfolio = await CreditPortfolio.findOne({ 
             user: userId, 
             project: projectId 
         });
         
-        if (!portfolio || portfolio.availableCredits < amount) {
-            return res.status(400).json({ error: 'Insufficient credits' });
+        console.log('Portfolio found:', portfolio);
+        
+        if (!portfolio) {
+            return res.status(404).json({ error: 'No credits found for this project' });
+        }
+        
+        if (portfolio.availableCredits < amount) {
+            return res.status(400).json({ 
+                error: `Insufficient credits. Available: ${portfolio.availableCredits}, Requested: ${amount}` 
+            });
         }
         
         // Update portfolio
         portfolio.availableCredits -= amount;
-        portfolio.retiredCredits += amount;
+        portfolio.retiredCredits = (portfolio.retiredCredits || 0) + amount;
         await portfolio.save();
         
         // Generate certificate ID
@@ -128,11 +143,13 @@ router.post('/retire', async (req, res) => {
             type: 'retirement',
             to: userId,
             project: projectId,
-            amount,
+            amount: parseInt(amount),
             retirementReason: reason,
             certificateId
         });
         await transaction.save();
+        
+        console.log('Retirement successful:', { certificateId, transactionId: transaction._id });
         
         res.json({ 
             success: true, 
@@ -140,6 +157,7 @@ router.post('/retire', async (req, res) => {
             transactionId: transaction._id 
         });
     } catch (error) {
+        console.error('Retire error:', error);
         res.status(500).json({ error: error.message });
     }
 });
@@ -152,30 +170,27 @@ router.get('/analytics/:userId', async (req, res) => {
         const portfolio = await CreditPortfolio.find({ user: userId })
             .populate('project');
         
-        const transactions = await CreditTransaction.find({
-            to: userId,
-            type: 'purchase'
-        }).populate('project');
+        const totalCredits = portfolio.reduce((sum, p) => sum + (p.totalCredits || 0), 0);
+        const totalInvestment = portfolio.reduce((sum, p) => sum + (p.totalInvestment || 0), 0);
+        const retiredCredits = portfolio.reduce((sum, p) => sum + (p.retiredCredits || 0), 0);
+        const availableCredits = portfolio.reduce((sum, p) => sum + (p.availableCredits || 0), 0);
         
-        const totalCredits = portfolio.reduce((sum, p) => sum + p.totalCredits, 0);
-        const totalInvestment = portfolio.reduce((sum, p) => sum + p.totalInvestment, 0);
-        const retiredCredits = portfolio.reduce((sum, p) => sum + p.retiredCredits, 0);
-        
-        // Calculate environmental impact (simplified)
+        // Calculate environmental impact
         const co2Offset = totalCredits * 1; // 1 credit = 1 ton CO2
         const treesEquivalent = Math.floor(co2Offset * 16); // 1 ton CO2 ≈ 16 trees
         
         res.json({
-            totalCredits,
-            totalInvestment,
-            retiredCredits,
-            availableCredits: totalCredits - retiredCredits,
-            co2Offset,
-            treesEquivalent,
-            projectCount: portfolio.length,
-            averagePrice: totalInvestment / totalCredits || 0
+            totalCredits: totalCredits || 0,
+            totalInvestment: totalInvestment || 0,
+            retiredCredits: retiredCredits || 0,
+            availableCredits: availableCredits || 0,
+            co2Offset: co2Offset || 0,
+            treesEquivalent: treesEquivalent || 0,
+            projectCount: portfolio.length || 0,
+            averagePrice: totalCredits > 0 ? (totalInvestment / totalCredits) : 0
         });
     } catch (error) {
+        console.error('Analytics error:', error);
         res.status(500).json({ error: error.message });
     }
 });

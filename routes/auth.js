@@ -26,7 +26,7 @@ router.post('/login', async (req, res) => {
             name: user.name,
             email: user.email,
             role: user.role,
-            walletAddress: user.walletAddress
+            walletAddress: user.walletAddress || null
         };
         
         console.log('Sending user response:', userResponse);
@@ -76,6 +76,49 @@ router.post('/register', async (req, res) => {
             }
         });
     } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Connect wallet
+router.post('/connect-wallet', async (req, res) => {
+    try {
+        const { walletAddress, userId } = req.body;
+        
+        if (!walletAddress || !userId) {
+            return res.status(400).json({ error: 'Wallet address and user ID required' });
+        }
+        
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+        
+        user.walletAddress = walletAddress;
+        await user.save();
+        
+        res.json({ 
+            success: true, 
+            message: 'Wallet connected successfully',
+            walletAddress: user.walletAddress
+        });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Update wallet address
+router.post('/update-wallet', async (req, res) => {
+    try {
+        const { userId, walletAddress } = req.body;
+        console.log('Updating wallet for user:', userId, 'with address:', walletAddress);
+        
+        const result = await User.findByIdAndUpdate(userId, { walletAddress }, { new: true });
+        console.log('Wallet update result:', result ? { id: result._id, walletAddress: result.walletAddress } : 'null');
+        
+        res.json({ success: true, message: 'Wallet address updated' });
+    } catch (error) {
+        console.error('Wallet update error:', error);
         res.status(500).json({ error: error.message });
     }
 });

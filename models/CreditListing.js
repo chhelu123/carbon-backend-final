@@ -7,7 +7,9 @@ const creditListingSchema = new mongoose.Schema({
     pricePerCredit: { type: Number, required: true },
     totalCredits: { type: Number, required: true },
     isActive: { type: Boolean, default: true },
-    description: { type: String }
+    description: { type: String },
+    sellerWallet: { type: String }, // Seller's wallet address
+    contractListingId: { type: Number } // Contract listing ID when created on blockchain
 }, { timestamps: true });
 
 module.exports = mongoose.model('CreditListing', creditListingSchema);
